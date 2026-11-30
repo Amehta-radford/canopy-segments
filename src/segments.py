@@ -37,7 +37,7 @@ def scale_features(df):
     Use MinMaxScaler. Fit the scaler on df[FEATURES] and return the scaled values
     (a NumPy array with one row per customer and one column per feature, in FEATURES order).
     """
-    raise NotImplementedError
+    return MinMaxScaler().fit_transform(df[FEATURES])
 
 
 def fit_kmeans(X, k):
@@ -45,7 +45,7 @@ def fit_kmeans(X, k):
 
     Use KMeans with n_clusters=k, n_init=N_INIT, and random_state=RANDOM_STATE.
     """
-    raise NotImplementedError
+    return KMeans(n_clusters=k, n_init=N_INIT, random_state=RANDOM_STATE).fit(X)
 
 
 def evaluate_k(X, ks=K_RANGE):
@@ -60,7 +60,13 @@ def evaluate_k(X, ks=K_RANGE):
     Hint: model.transform(X) returns each customer's distance to every center; the distance
     to the customer's own center is the smallest value in each row.
     """
-    raise NotImplementedError
+    rows = []
+    for k in ks:
+        model = fit_kmeans(X, k)
+        distance = model.transform(X).min(axis=1).mean()
+        rows.append({"k": k, "avg_distance_to_center": round(float(distance), 4),
+                     "silhouette": round(float(silhouette_score(X, model.labels_)), 4)})
+    return pd.DataFrame(rows, columns=["k", "avg_distance_to_center", "silhouette"])
 
 
 def assign_clusters(df, X, k):
@@ -68,7 +74,8 @@ def assign_clusters(df, X, k):
 
     The cluster is the k-means label (0 to k - 1) from fit_kmeans(X, k).
     """
-    raise NotImplementedError
+    return pd.DataFrame({"customer_id": df["customer_id"].to_numpy(),
+                         "cluster": fit_kmeans(X, k).labels_})
 
 
 def profile_clusters(df, assignments):
@@ -77,7 +84,11 @@ def profile_clusters(df, assignments):
     Columns, in order: cluster, customers, then FEATURES. Averages use the original
     (unscaled) values and are rounded to 2 decimals. Rows are sorted by cluster.
     """
-    raise NotImplementedError
+    merged = df.merge(assignments, on="customer_id", validate="one_to_one")
+    groups = merged.groupby("cluster", sort=True)
+    profiles = groups[FEATURES].mean().round(2)
+    profiles.insert(0, "customers", groups.size())
+    return profiles.reset_index()
 
 
 def train_surrogate(df, assignments, depth):
@@ -87,14 +98,17 @@ def train_surrogate(df, assignments, depth):
     Train on df[FEATURES] (unscaled) with the cluster from assignments as the label.
     Return the fitted tree.
     """
-    raise NotImplementedError
+    labels = df[["customer_id"]].merge(assignments, on="customer_id", validate="one_to_one")["cluster"]
+    tree = DecisionTreeClassifier(max_depth=depth, random_state=RANDOM_STATE)
+    return tree.fit(df[FEATURES], labels)
 
 
 def agreement(tree, df, assignments):
     """Return the share of customers (0 to 1) whose tree prediction matches the k-means cluster."""
-    raise NotImplementedError
+    labels = df[["customer_id"]].merge(assignments, on="customer_id", validate="one_to_one")["cluster"]
+    return float(np.mean(tree.predict(df[FEATURES]) == labels.to_numpy()))
 
 
 def tree_rules(tree):
     """Return the tree's rules as text, using export_text with the FEATURES names."""
-    raise NotImplementedError
+    return export_text(tree, feature_names=FEATURES)
